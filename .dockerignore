@@ -1,0 +1,11 @@
+.git
+.github
+.venv
+**/__pycache__
+*.pyc
+docs
+examples
+results
+tools
+.DS_Store
+k8s

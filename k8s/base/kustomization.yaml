@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - pvc.yaml
+  - model-download.yaml
+  - deployment.yaml
+  - service.yaml
+configMapGenerator:
+  - name: inference-config
+    envs:
+      - config.env
+  - name: inference-model-tools
+    files:
+      - model-volume.py
+generatorOptions:
+  disableNameSuffixHash: true
+images:
+  - name: inference-image
+    newName: ghcr.io/usedtohavealittlenowihavealot/mlops-test-hw-1
+    digest: sha256:35244a8ed08e6d51205bf69b19a1df6c519f7a636ae61f1dcdcbd8ec1405cdc8

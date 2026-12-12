@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference
+spec:
+  template:
+    spec:
+      containers:
+        - name: inference
+          env:
+            - name: FEATURE_DB_HOST
+              value: inference-db
+            - name: FEATURE_DB_NAME
+              value: features
+            - name: FEATURE_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: username
+            - name: FEATURE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: password

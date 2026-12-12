@@ -1,0 +1,61 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: model-download
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 240
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: model-download
+        inference-storage: shared
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  inference-storage: shared
+              topologyKey: kubernetes.io/hostname
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: download
+          image: ghcr.io/usedtohavealittlenowihavealot/mlops-test-hw-1@sha256:35244a8ed08e6d51205bf69b19a1df6c519f7a636ae61f1dcdcbd8ec1405cdc8
+          command: ["python", "/model-tools/model-volume.py", "download"]
+          envFrom:
+            - configMapRef:
+                name: inference-config
+          resources:
+            requests:
+              cpu: 25m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: model
+              mountPath: /models
+            - name: model-tools
+              mountPath: /model-tools
+              readOnly: true
+      volumes:
+        - name: model
+          persistentVolumeClaim:
+            claimName: inference-data
+        - name: model-tools
+          configMap:
+            name: inference-model-tools

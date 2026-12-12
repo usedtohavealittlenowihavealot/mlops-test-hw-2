@@ -1,0 +1,50 @@
+name: HW2 Kubernetes
+on:
+  workflow_dispatch:
+    inputs:
+      initial_image:
+        description: "Полный digest образа версии 2.0.0"
+        required: true
+        type: string
+      next_image:
+        description: "Полный digest образа версии 2.0.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  kubernetes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: mnist-hw2
+      - name: Install Metrics Server
+        run: |
+          kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.8.1/components.yaml
+          kubectl -n kube-system patch deployment metrics-server --type=json \
+            -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+          kubectl -n kube-system rollout status deployment/metrics-server --timeout=180s
+          kubectl wait apiservice/v1beta1.metrics.k8s.io --for=condition=Available --timeout=180s
+      - name: Run all Kubernetes checks
+        env:
+          INITIAL_IMAGE: ${{ inputs.initial_image }}
+          NEXT_IMAGE: ${{ inputs.next_image }}
+        run: |
+          python3 tools/hw2.py --namespace mnist-hw2 demo --full \
+            --image "$INITIAL_IMAGE" --next-image "$NEXT_IMAGE" --report results/hw2.json
+      - name: Cluster status
+        if: always()
+        run: |
+          kubectl -n mnist-hw2 get deployment,pod,service,pvc,job,hpa -o wide || true
+          kubectl -n mnist-hw2 get events --sort-by=.metadata.creationTimestamp || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hw2-kubernetes
+          path: results/hw2.json
+          if-no-files-found: ignore

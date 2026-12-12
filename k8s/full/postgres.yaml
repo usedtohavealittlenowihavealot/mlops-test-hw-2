@@ -1,0 +1,106 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: inference-db
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: inference-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inference-db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: inference-db
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: inference-db
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17.9-bookworm@sha256:47f917f7409eacd22fc5dfb1dee634e1b55cf0c01d1a7eb701be2227a03e0641
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: features
+            - name: POSTGRES_USER
+              value: mnist_admin
+            - name: POSTGRES_INITDB_ARGS
+              value: "--auth-host=scram-sha-256"
+            - name: PGDATA
+              value: /var/lib/postgresql/data/db
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: admin-password
+            - name: FEATURE_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: username
+            - name: FEATURE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: inference-db
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          startupProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "mnist_admin", "-d", "features"]
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["sh", "-ec", "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U mnist_admin -d features -v ON_ERROR_STOP=1 -qAtc \"select 1 from digit_features where feature_id = 'demo'\" | grep -qx 1"]
+            periodSeconds: 3
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "mnist_admin", "-d", "features"]
+            periodSeconds: 10
+          volumeMounts:
+            - name: database
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: database
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: init
+          configMap:
+            name: inference-db-init
+            defaultMode: 365
