@@ -1,0 +1,22 @@
+transport: http
+port: 8080
+model_name: mnist-12
+request_file: examples/digit-7.json
+deployment: inference
+service: inference
+bonuses:
+  rollout:
+    initial_image: ghcr.io/usedtohavealittlenowihavealot/mlops-test-hw-2@sha256:260a94265f1f8d6c920ac29a186a35a7679feb55a61fdf72cac629fabe17ebe3
+    initial_version: "2.0.0"
+    next_image: ghcr.io/usedtohavealittlenowihavealot/mlops-test-hw-2@sha256:689bd158e429653f125ea983f96282d7862e94a06f6c782bf9ca22131b779ea3
+    next_version: "2.0.1"
+  hpa:
+    name: inference
+    metric: cpu
+    min_replicas: 2
+    max_replicas: 3
+  database:
+    secret: inference-db
+    request_file: examples/feature-demo.json
+    feature_id: demo
+    expected_classes: [3, 7]
